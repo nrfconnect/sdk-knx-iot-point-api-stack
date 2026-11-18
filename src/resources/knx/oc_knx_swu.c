@@ -27,10 +27,10 @@ static oc_device_swu_t swu_device = {.update_method = PUSH};  // fixed, stack do
 
 /*
  * Software Update (SWU) Implementation (KNX IoT Specification, Clause 4.3.5  Figure 33)
- * 
+ *
  * This file implements the KNX IoT Point API software update protocol (Section 4.2).
  * Works in conjunction with the application layer, notes for the application see in stack.
- * 
+ *
  * ARCHITECTURE
  * -------------
  * Stack Layer (this file): protocol state machine, download tracking, callback notification
@@ -44,7 +44,7 @@ static oc_device_swu_t swu_device = {.update_method = PUSH};  // fixed, stack do
  * (D) DOWNLOADED   → UPDATING
  * (E) UPDATING     → IDLE
  *
- * 
+ *
     (A) State Machine: IDLE -> DOWNLOADING
         -   triggered when the first block with data arrives at offset 0, stack sets DOWNLOADING;
             a block with another offset is rejected, it cannot be placed
@@ -52,7 +52,7 @@ static oc_device_swu_t swu_device = {.update_method = PUSH};  // fixed, stack do
         -   stores the total package size from the 'pkgs' query parameter of this first PUT (KNX spec 4.3.3 = SHALL),
             in subsequent requests 'pkgs' is ignored (SHALL)
         (1) preparation
-            - clears package metadata (name, version) from a possible interrupted download 
+            - clears package metadata (name, version) from a possible interrupted download
               (application may not reset it, since the 'upgrade call' was failing)
             - resets the result to INIT (0), see KNX IoT specification 4.2, Table 56
 
@@ -62,24 +62,26 @@ static oc_device_swu_t swu_device = {.update_method = PUSH};  // fixed, stack do
             MaC can resume at /swu/pkgbytes
         (2) acknowledges a repeated block that carries no new bytes without forwarding it,
             of a block that overlaps the received bytes only the new part is forwarded
-        (3) prepare separate response as piggybacked ACK 2.04 (fast path) or defer response for async operation (slow path),
-            and forwards the new bytes of the block via swu_cb() for application specific handling
+        (3) forwards the new bytes of the block via swu_cb() for application specific handling
             (e.g., write to flash, file system, or buffer) with,
             - total package size
             - block offset
             - block data
             - block length
+            the status returned by swu_cb() answers the block (piggybacked, when the callback returns):
+            - OC_STATUS_CHANGED: block accepted, 2.04 Changed, its bytes are counted (0)
+            - any other status : block rejected, that status is sent, its bytes are not counted (0)
         (4) rejects a block whose new bytes exceed the package size announced with 'pkgs', the download stays open
 
         Application is responsible to detect completion and set state to DOWNLOADED (C) and
         more, see Application Layer (demos).
 
      (D) State Machine: DOWNLOADED -> UPDATING
-        - triggered when MaC calls PUT on /swu/update, stack sets UPDATING 
+        - triggered when MaC calls PUT on /swu/update, stack sets UPDATING
           (MaC must wait to complete before triggering upgrade)
         - resets the result to INIT (0), see KNX IoT specification 4.2, Table 56
         - stack notifies application via swu_upgrade_cb() callback
-        
+
         Application is responsible to apply firmware and set state to OC_SWU_STATE_IDLE (E) and more,
         more, see Application Layer (demos).
 
@@ -462,9 +464,6 @@ const oc_resource_t core_resource_knx_swu_pkgv = {NULL,
                                                   true,
                                                   &core_resource_knx_swu_pkgv_data};
 
-// a linked list for THE delayed response message for a (single) swu request (only one pending response is allowed)
-static oc_separate_response_t delayed_separate_response_for_a_swu_request;
-
 static void oc_knx_swu_a_put_handler(oc_request_t* request, oc_interface_mask_t iface_mask, void* data)
 {
   (void)data;
@@ -598,35 +597,34 @@ static void oc_knx_swu_a_put_handler(oc_request_t* request, oc_interface_mask_t 
         return;
       }
 
-      oc_separate_response_t* sep_response = &delayed_separate_response_for_a_swu_request;
-      memset(sep_response, 0, sizeof(oc_separate_response_t));
-
-      // (B-0), counts the contiguous bytes from offset 0, the part of an overlapping block that was already received is skipped
+      // (B-0), the part of an overlapping block that was already received is skipped, the bytes are counted after the callback
       const uint8_t* new_data = request->_payload + known_bytes;
       const size_t new_len = (size_t)request->_payload_len - known_bytes;
       const size_t new_offset = swu_device.received_pkg_bytes;
-      swu_device.received_pkg_bytes += (uint32_t)new_len;
-      OC_DBG("Received bytes: %" PRIu32 " / %" PRIu32, swu_device.received_pkg_bytes, swu_device.expected_pkg_size);
 
       // guaranteed by oc_main_init() and assert, variable and callback can NEVER BE NULL
       const oc_swu_t* application_swu_cb = oc_get_swu_cb();
 
       // (B-3)
-      application_swu_cb->cb(sep_response, swu_device.expected_pkg_size, new_offset, new_data, new_len, application_swu_cb->data);
+      const oc_status_t cb_status = application_swu_cb->cb(swu_device.expected_pkg_size, new_offset, new_data, new_len, application_swu_cb->data);
 
       /*
-         Response Handling
-
-         check if swu application initiated delayed/separate response
-         - no : send piggybacked ACK 2.04 Changed (CoAP spec compliant for fast operations)
-         - yes: application is responsible for sending separate CON response later
+        Response Handling: the status of the application answers the block (piggybacked)
+        - OC_STATUS_CHANGED: block accepted -> its bytes are counted, 2.04 Changed
+        - any other status : block rejected -> its bytes are NOT counted (GET /swu/pkgbytes keeps its value, the MaC may
+                             send the block again), the status of the application is sent as it is
       */
-      if (!sep_response->active)
-      { // no
-        oc_prepare_no_format_response_no_payload(request, OC_STATUS_CHANGED);
+      if (cb_status == OC_STATUS_CHANGED)
+      {
+        // (B-0), counts the contiguous bytes from offset 0
+        swu_device.received_pkg_bytes += (uint32_t)new_len;
+        OC_DBG("Received bytes: %" PRIu32 " / %" PRIu32, swu_device.received_pkg_bytes, swu_device.expected_pkg_size);
       }
-
-      OC_DBG("callback initiated delayed %s response", sep_response->active ? "delayed separate" : "immediate piggybacked");
+      else
+      {
+        OC_ERR("block at offset %" PRIu32 " rejected by the application (status %d)", (uint32_t)new_offset, (int)cb_status);
+      }
+      oc_prepare_no_format_response_no_payload(request, cb_status);
       OC_DBG("oc_knx_swu_a_put_handler - end");
       return;
     }

@@ -279,20 +279,23 @@ extern "C"
    * download, also when it repeats the first block: the application gets
    * block_offset 0 again and must restart its image.
    *
-   * @param[in] response the instance of an internal struct that is used to track
-   *                     the state of the separate response
    * @param[in] binary_size the full size of the binary
    * @param[in] block_offset the offset (in the file)
    * @param[in] block_data the block data
    * @param[in] block_len the size of the block_data
    * @param[in] data the user supplied data
    *
+   * @return OC_STATUS_CHANGED if the application accepted the block, the stack
+   *         answers it with 2.04 Changed and counts its bytes (GET /swu/pkgbytes).
+   *         Any other status rejects the block: the stack answers the request with
+   *         that status and does not count the bytes, so the MaC can send the block
+   *         again. The response is sent when the callback returns.
+   *
    * @note ETS 6.4 does not support binary_size (pgks) yet; ETS 6.5 will
    *       provide the fix. (TODO: remove once 6.5 is the baseline)
    *
    */
-  typedef void (*oc_swu_cb_t)(oc_separate_response_t* response, size_t binary_size, size_t block_offset,
-                              const uint8_t* block_data, size_t block_len, void* data);
+  typedef oc_status_t (*oc_swu_cb_t)(size_t binary_size, size_t block_offset, const uint8_t* block_data, size_t block_len, void* data);
 
   /**
    * SWU trigger callback handler, called when a MaC triggers a '/swu/update' PUT call

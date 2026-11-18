@@ -596,8 +596,8 @@ not support updates.
 `oc_set_swu_cb` registers the block callback:
 
 ```c
-void my_swu_cb(oc_separate_response_t* response, size_t binary_size,
-               size_t block_offset, const uint8_t* block_data, size_t block_len, void* data);
+oc_status_t my_swu_cb(size_t binary_size, size_t block_offset,
+                      const uint8_t* block_data, size_t block_len, void* data);
 ```
 
 It is called once per block. `binary_size` is the total image size; later
@@ -605,11 +605,14 @@ blocks may pass `0`. For each block:
 
 1. Write the block to the update partition or file. Finish the write inside
    the callback; the stack answers the block when the callback returns.
+   Return `OC_STATUS_CHANGED` for an accepted block.
 2. After the last block, verify the image (size, checksum, signature), then
    call `oc_swu_set_package_version()`, `oc_swu_set_package_name()` and
    `oc_swu_set_state(OC_SWU_STATE_DOWNLOADED)`.
 3. On an error, call `oc_swu_set_result()` with the matching
-   `OC_SWU_RESULT_ERR_*` code and `oc_swu_set_state(OC_SWU_STATE_IDLE)`.
+   `OC_SWU_RESULT_ERR_*` code and `oc_swu_set_state(OC_SWU_STATE_IDLE)`, then
+   return an error status, for example `OC_STATUS_INTERNAL_SERVER_ERROR`.
+   The stack answers the block with that status and does not count its bytes.
 
 A device without update support rejects every block this way.
 

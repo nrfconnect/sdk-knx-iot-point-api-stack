@@ -1258,7 +1258,7 @@ allocation/serialization failures remain follow-up areas.
 
 ---
 
-### test_oc_knx_swu.cpp — Software Update (105 tests)
+### test_oc_knx_swu.cpp — Software Update (112 tests)
 
 **Source:** `src/resources/knx/oc_knx_swu.c`; linked with `-Wl,--wrap=malloc` and `-Wl,--wrap=free` (pass through unless armed: capture a setter's string buffer, poison a block on free) and `-Wl,--wrap=oc_core_get_core_resource_by_index` (counts the lookups, pass through)
 
@@ -1272,7 +1272,7 @@ allocation/serialization failures remain follow-up areas.
 | `KnxSwuABlock` | 8 | `/swu` block transfer (Accept, ps param, no-callback, fast-path changed) + `po=0` accepted, leading zero is decimal not octal, value is not read beyond its length |
 | `KnxSwuABlockInvalidQuery` | 21 | Parameterised `po`/`ps`/`pkgs` rejection: non-numeric, trailing garbage, negative, zero (ps/pkgs), above INT_MAX, too many digits, empty → all 4.00 with the callback never invoked |
 | `KnxSwuList` | 4 | List GET wrong-Accept, invalid page size (`ps=0`), invalid page number (`pn=-1`) — all rejected before the core resource table is touched; a valid list GET answers 2.05 with the swu sub resources and looks up each listed entry once by index |
-| `KnxSwuABlockStateMachine` | 15 | Download state machine on `/a/swu`: the first block starts a download and clears stale metadata, an empty payload does not; received bytes accumulate and are reported only while downloading; offset 0 or a missing offset restarts an interrupted or finished download; a continuation block outside DOWNLOADING is rejected; the stack never moves to DOWNLOADED itself; restart after a failed update; update refused while updating |
+| `KnxSwuABlockStateMachine` | 22 | Download state machine on `/a/swu`: the first block starts a download and clears stale metadata, an empty payload does not; received bytes accumulate and are reported only while downloading; offset 0 or a missing offset restarts an interrupted or finished download; a continuation block outside DOWNLOADING is rejected; the stack never moves to DOWNLOADED itself; restart after a failed update; update refused while updating; a block the application rejects is answered with the status of the application and not counted, also the first block, and is forwarded again when it is repeated |
 | `KnxSwuABlockAppCompletion` | 3 | The application completes the download with its own counter; the stack counter matches it; update rejected until the application completes |
 | `KnxSwuSetters` | 7 | Setter values become visible in matching GETs |
 | `KnxSwuSetOwnValue` | 2 | `oc_swu_set_package_name()` / `oc_swu_set_last_update()` called with their own current buffer keep the value (the old, poisoned buffer is freed after the copy) |

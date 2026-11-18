@@ -216,15 +216,14 @@ static size_t g_fuzz_response_size;
 static oc_device_info_t g_fuzz_device_at_init;
 static char g_fuzz_hostname_at_init[HNAME_MAX_SIZE + 1];
 
-static void fuzz_swu_cb(oc_separate_response_t* response, size_t binary_size, size_t block_offset, const uint8_t* block_data, size_t block_len,
-                        void* data)
+static oc_status_t fuzz_swu_cb(size_t binary_size, size_t block_offset, const uint8_t* block_data, size_t block_len, void* data)
 {
-  (void)response;
   (void)binary_size;
   (void)block_offset;
   (void)block_data;
   (void)block_len;
   (void)data;
+  return OC_STATUS_CHANGED;
 }
 
 static void fuzz_swu_upgrade_cb(int defer_time, void* data)

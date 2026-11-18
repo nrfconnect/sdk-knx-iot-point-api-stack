@@ -32,11 +32,12 @@
  *    singleton; producing a real link-format page requires a populated RI
  *    resource table (integration). The wrong-accept and paging-rejection
  *    (BAD_REQUEST) branches ARE unit-tested below.
- *  - The /a/swu separate/delayed response slow-path depends on a live CoAP
- *    transaction / event loop; the fast-path and the query-validation
- *    branches ARE unit-tested below. The application callback is no longer
- *    guarded by the handler (it is guaranteed by oc_main_init) and the
- *    DOWNLOADING -> DOWNLOADED transition is the application's job.
+ *  - The /a/swu block is always answered piggybacked with the status the
+ *    application callback returns; the accepted block, the rejected block
+ *    and the query-validation branches ARE unit-tested below. The
+ *    application callback is no longer guarded by the handler (it is
+ *    guaranteed by oc_main_init) and the DOWNLOADING -> DOWNLOADED
+ *    transition is the application's job.
  *
  * Note: oc_storage_read/write return -ENOENT (no crash) when storage is not
  * configured, so handler success branches that call oc_storage_write remain
@@ -160,19 +161,20 @@ struct SwuBlockRec {
   size_t block_offset = 0;
   size_t block_len = 0;
   uint8_t first_byte = 0;
-  // leave sep_response->active = false => fast path
+  // the status the callback returns, OC_STATUS_CHANGED accepts the block
+  oc_status_t status = OC_STATUS_CHANGED;
 };
-void recording_swu_cb(oc_separate_response_t *response, size_t binary_size,
-                      size_t block_offset, const uint8_t *block_data,
-                      size_t block_len, void *data)
+oc_status_t recording_swu_cb(size_t binary_size, size_t block_offset,
+                             const uint8_t *block_data, size_t block_len,
+                             void *data)
 {
-  (void)response;
   auto *r = static_cast<SwuBlockRec *>(data);
   r->called = true;
   r->binary_size = binary_size;
   r->block_offset = block_offset;
   r->block_len = block_len;
   r->first_byte = block_len > 0 ? block_data[0] : 0;
+  return r->status;
 }
 
 /*
@@ -185,11 +187,10 @@ struct SwuAppRec {
   size_t own_received = 0;
   int completions = 0;
 };
-void completing_swu_cb(oc_separate_response_t *response, size_t binary_size,
-                       size_t block_offset, const uint8_t *block_data,
-                       size_t block_len, void *data)
+oc_status_t completing_swu_cb(size_t binary_size, size_t block_offset,
+                              const uint8_t *block_data, size_t block_len,
+                              void *data)
 {
-  (void)response;
   (void)block_offset;
   (void)block_data;
   auto *r = static_cast<SwuAppRec *>(data);
@@ -208,6 +209,7 @@ void completing_swu_cb(oc_separate_response_t *response, size_t binary_size,
     r->announced_size = 0;
     r->own_received = 0;
   }
+  return OC_STATUS_CHANGED;
 }
 
 } // namespace
@@ -1212,6 +1214,44 @@ TEST_F(KnxSwuABlockStateMachine, RepeatedBlockIsNotForwarded)
 
   EXPECT_EQ(put_block("po=8&ps=8", 8), oc_status_code(OC_STATUS_CHANGED));
   EXPECT_FALSE(rec.called);
+  EXPECT_EQ(read_pkgbytes(), 16u);
+}
+
+// (B-3) the status returned by the application answers the block, a rejected block is not counted
+TEST_F(KnxSwuABlockStateMachine, RejectedBlockIsAnsweredWithApplicationStatus)
+{
+  EXPECT_EQ(put_block("po=0&ps=8&pkgs=24", 8), oc_status_code(OC_STATUS_CHANGED));
+  EXPECT_EQ(read_pkgbytes(), 8u);
+
+  rec.called = false;
+  rec.status = OC_STATUS_INTERNAL_SERVER_ERROR;
+  EXPECT_EQ(put_block("po=8&ps=8", 8), oc_status_code(OC_STATUS_INTERNAL_SERVER_ERROR));
+  EXPECT_TRUE(rec.called);
+  EXPECT_EQ(read_pkgbytes(), 8u);
+}
+
+// (B-3) a rejected first block is answered with the status of the application as well, no byte is counted
+TEST_F(KnxSwuABlockStateMachine, RejectedFirstBlockIsNotCounted)
+{
+  rec.status = OC_STATUS_BAD_REQUEST;
+  EXPECT_EQ(put_block("po=0&ps=8&pkgs=24", 8), oc_status_code(OC_STATUS_BAD_REQUEST));
+  EXPECT_TRUE(rec.called);
+  EXPECT_EQ(read_pkgbytes(), 0u);
+}
+
+// (B-3) a rejected block was not counted, so the MaC can send it again and it reaches the application again
+TEST_F(KnxSwuABlockStateMachine, RejectedBlockIsForwardedAgainOnRepeat)
+{
+  EXPECT_EQ(put_block("po=0&ps=8&pkgs=24", 8), oc_status_code(OC_STATUS_CHANGED));
+  rec.status = OC_STATUS_SERVICE_UNAVAILABLE;
+  EXPECT_EQ(put_block("po=8&ps=8", 8), oc_status_code(OC_STATUS_SERVICE_UNAVAILABLE));
+
+  rec.called = false;
+  rec.status = OC_STATUS_CHANGED;
+  EXPECT_EQ(put_block("po=8&ps=8", 8), oc_status_code(OC_STATUS_CHANGED));
+  EXPECT_TRUE(rec.called);
+  EXPECT_EQ(rec.block_offset, 8u);
+  EXPECT_EQ(rec.block_len, 8u);
   EXPECT_EQ(read_pkgbytes(), 16u);
 }
 

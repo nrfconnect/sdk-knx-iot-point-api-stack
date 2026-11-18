@@ -329,12 +329,11 @@ static size_t swu_total_size = 0;
 static size_t swu_received = 0;
 
 /* Called by stack for each block received at /a/swu */
-static void swu_cb(oc_separate_response_t* response, size_t binary_size,
-                    size_t block_offset, const uint8_t* block_data,
-                    size_t block_len, void* data)
+static oc_status_t swu_cb(size_t binary_size, size_t block_offset,
+                          const uint8_t* block_data, size_t block_len,
+                          void* data)
 {
   (void)data;
-  (void)response;
   (void)block_offset;
 
   if (binary_size > 0 && swu_total_size == 0) {
@@ -366,6 +365,8 @@ static void swu_cb(oc_separate_response_t* response, size_t binary_size,
     swu_total_size = 0;
     swu_received = 0;
   }
+
+  return OC_STATUS_CHANGED;
 }
 
 /* Called after simulated upgrade delay */
