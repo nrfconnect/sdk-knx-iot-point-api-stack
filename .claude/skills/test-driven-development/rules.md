@@ -4,9 +4,11 @@ Goal: smallest flash and RAM on a 32-bit MCU, conformance and security kept.
 
 ## Code
 
-- Layers: `api/` KNX, `messaging/coap/`, `security/`, `util/`, `port/`.
-  `messaging/`, `security/`, `port/` reach the KNX layer only through their
-  `*_knx_hooks.h` (CTest `LayeringCheck.*`). Reuse `oc_rep_*`, `oc_helpers.h`.
+- Components: `src/resources/knx/` (KNX API), `src/resources/ri/` (Resource Interface),
+  `src/core/` (runtime coordination), `src/messaging/coap/`, `src/security/`,
+  `src/port/` and `src/util/`. `src/messaging/`, `src/security/` and
+  `src/port/` reach the KNX layer only through their `*_knx_hooks.h`
+  (CTest `LayeringCheck.*`). Reuse `oc_rep_*`, `oc_helpers.h`.
 - Limits (`lizard_report.py --diff`, CI gate): a new function CCN ≤ 15,
   length ≤ 150, parameters ≤ 7; a changed one over a limit no worse
   (`FAIL`), better if cheap (`WARN`). A fix that adds lines to such a
@@ -48,7 +50,7 @@ table lives in flash.
 
 1. Guard clauses: reject at the top and return instead of nesting.
 2. Extract the block (an `if`, `case` or loop body) into a `static` helper.
-3. Parse / validate / apply for handlers (`oc_core_fp_r_post_handler`, CCN
+3. Parse / validate / apply for handlers (`oc_fp_post_handler`, CCN
    40): CBOR into a struct, spec checks, table write.
 4. Flat CBOR key loop: one `if (r->iname == KEY && r->type == ...)` per key
    storing the value; checks go to validate.

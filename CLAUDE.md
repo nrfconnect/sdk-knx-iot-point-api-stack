@@ -5,10 +5,15 @@ Linux, Windows, Zephyr and ESP-IDF. README.md has the user view.
 
 ## Layout
 
-- `api/`, `messaging/coap/`, `security/`, `port/`, `util/`, `include/` the stack
-  - `messaging/`, `security/` and `port/` reach the KNX layer only through
-    their own `*_knx_hooks.h`, implemented in `api/oc_knx_hooks.c`; the CTest
-    `LayeringCheck.*` (`cmake/check_layering.cmake`) enforces it
+- `src/` the stack: `resources/knx/` (KNX API), `resources/ri/` (Resource Interface),
+  `core/` (runtime coordination), `messaging/coap/`, `security/`, `port/` and
+  `util/`; `include/` holds public headers and is the application's only stack
+  include root (plus the platform's `src/port/<platform>/`);
+  the CTest `PublicHeaders.*` enforces it
+- `src/messaging/`, `src/security/` and `src/port/` reach the KNX layer only
+  through their own `*_knx_hooks.h`, implemented in
+  `src/resources/knx/oc_knx_hooks.c`; the CTest `LayeringCheck.*`
+  (`cmake/check_layering.cmake`) enforces it
 - `tests/` test tiers, see `tests/README.md`:
   - `tests/unit/` Google Test unit tests (CTest)
   - `tests/fuzz/` libFuzzer harnesses (clang)
@@ -32,6 +37,8 @@ Linux, Windows, Zephyr and ESP-IDF. README.md has the user view.
 - Complexity and format of a change:
   `python tests/common/tools/lizard_report.py --diff [BASE]`,
   `git clang-format --diff <merge-base>` (CI gate `quality-code`).
+- Header include cycles: preset `linux-include-cycle` (CI gate). Stack object
+  sizes on Cortex-M33: preset `arm-size`, Docker command in `docs/docker.md`.
 - Runtime and conformance tiers: only in Docker,
   `tests/common/tools/run-in-docker.ps1 -Tier runtime|conformance
   [-Section 5.6] [-IncludeUncommitted]` (or `.sh`).
