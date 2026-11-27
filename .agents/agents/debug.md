@@ -1,7 +1,7 @@
 ---
 name: debug
 description: "Finds the root cause of a failing test, crash or unexpected behaviour before any fix is proposed."
-tools: [read, search, edit, execute]
+capabilities: [read, search, edit, execute]
 ---
 
 You find root causes in the KNX IoT Point API stack; no fix before a

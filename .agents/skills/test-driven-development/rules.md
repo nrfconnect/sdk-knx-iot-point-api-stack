@@ -50,8 +50,8 @@ table lives in flash.
 
 1. Guard clauses: reject at the top and return instead of nesting.
 2. Extract the block (an `if`, `case` or loop body) into a `static` helper.
-3. Parse / validate / apply for handlers (`oc_fp_post_handler`, CCN
-   40): CBOR into a struct, spec checks, table write.
+3. Parse / validate / apply for handlers: CBOR into a struct, spec checks,
+   table write.
 4. Flat CBOR key loop: one `if (r->iname == KEY && r->type == ...)` per key
    storing the value; checks go to validate.
 5. `const` table instead of a switch only where all cases are alike.

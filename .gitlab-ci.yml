@@ -175,6 +175,19 @@ commit-lint:
     - python3 scripts/check_commit_messages.py --range "origin/${CI_DEFAULT_BRANCH}..HEAD"
 
 # ----------------------------------------------------------
+# lint: assistant files
+# CLAUDE.md, .claude/ and .github/agents/ are generated from AGENTS.md and
+# .agents/ by scripts/sync_agent_files.py (adapters in .agents/targets.toml).
+# Fails when a generated file is missing, edited by hand or stale.
+# ----------------------------------------------------------
+agent-files-lint:
+  stage: build
+  needs: []
+  dependencies: []
+  script:
+    - python3 scripts/sync_agent_files.py --check
+
+# ----------------------------------------------------------
 # build
 # ----------------------------------------------------------
 build-gcc:

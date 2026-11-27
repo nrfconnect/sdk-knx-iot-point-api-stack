@@ -1,0 +1,42 @@
+# Tool adapters for the assistant files.
+#
+# Source of truth: AGENTS.md, .agents/skills/ and .agents/agents/.
+# scripts/sync_agent_files.py writes the files each target below lists; the CI
+# job agent-files-lint fails when they are out of date.
+#
+# A tool that reads AGENTS.md and .agents/skills/ directly needs no entry.
+# Adding a tool = one more [targets.<tool>] block. Folder names change between
+# tool versions; check the tool's current documentation when adding or
+# updating a block.
+#
+# Keys of a target (all optional):
+#   instructions  file = the tool's own instructions file,
+#                 imports = files it pulls in with "@path"
+#   skills        dir = folder that gets one <name>/SKILL.md stub per skill
+#   agents        dir, suffix = file name ending, tools_format = "csv" | "list"
+#   capabilities  abstract capability (used in .agents/agents/*.md) -> the
+#                 tool's own tool names
+
+[targets.claude]
+# Claude Code reads CLAUDE.md, not AGENTS.md, and only .claude/skills/.
+instructions = { file = "CLAUDE.md", imports = ["AGENTS.md", "tests/docs/memory/MEMORY.md"] }
+skills = { dir = ".claude/skills" }
+agents = { dir = ".claude/agents", suffix = ".md", tools_format = "csv" }
+
+[targets.claude.capabilities]
+read = ["Read"]
+search = ["Grep", "Glob"]
+edit = ["Edit", "Write"]
+execute = ["Bash"]
+
+[targets.copilot]
+# GitHub Copilot reads AGENTS.md itself and also finds skills in .claude/skills/.
+# Enable the next line if it should get its own skill stubs in .github/skills/.
+# skills = { dir = ".github/skills" }
+agents = { dir = ".github/agents", suffix = ".agent.md", tools_format = "list" }
+
+[targets.copilot.capabilities]
+read = ["read"]
+search = ["search"]
+edit = ["edit"]
+execute = ["execute"]
